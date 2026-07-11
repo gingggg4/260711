@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>로또 번호 추첨기</title>
+<style>
+  :root {
+    --primary: #0066cc;
+    --primary-focus: #0071e3;
+    --ink: #1d1d1f;
+    --ink-muted-48: #7a7a7a;
+    --canvas: #ffffff;
+    --canvas-parchment: #f5f5f7;
+    --on-primary: #ffffff;
+    --hairline: #e0e0e0;
+    --b1: #fbc400; --b1-ink: #3a2c00;
+    --b2: #69c8f2; --b2-ink: #023047;
+    --b3: #ff7272; --b3-ink: #3d0000;
+    --b4: #aaaaaa; --b4-ink: #262626;
+    --b5: #b0d840; --b5-ink: #1e2e00;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--canvas-parchment);
+    font-family: "SF Pro Text", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--ink);
+    padding: 24px;
+  }
+
+  .tile {
+    width: 100%;
+    max-width: 560px;
+    background: var(--canvas);
+    padding: 64px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  h1 {
+    font-family: "SF Pro Display", system-ui, -apple-system, sans-serif;
+    font-size: 40px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: 0;
+    margin: 0 0 12px;
+  }
+
+  .sub {
+    font-family: "SF Pro Display", system-ui, -apple-system, sans-serif;
+    font-size: 21px;
+    font-weight: 400;
+    line-height: 1.14;
+    letter-spacing: 0.196px;
+    color: var(--ink-muted-48);
+    margin-bottom: 40px;
+  }
+
+  .arena {
+    position: relative;
+    width: 320px;
+    height: 320px;
+  }
+
+  .drum {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 32% 28%, #ffffff 0%, #eef1f5 55%, #d7dce3 100%);
+    box-shadow:
+      inset 0 0 0 10px rgba(255,255,255,0.6),
+      inset 0 0 30px rgba(0,0,0,0.12),
+      rgba(0, 0, 0, 0.22) 3px 5px 30px 0;
+    overflow: hidden;
+  }
+
+  .drum.shaking {
+    animation: shake 0.35s ease-in-out infinite;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    25% { transform: translate(3px, -2px) rotate(-1deg); }
+    50% { transform: translate(-3px, 2px) rotate(1deg); }
+    75% { transform: translate(2px, 3px) rotate(-1deg); }
+  }
+
+  .mini {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "SF Pro Display", system-ui, -apple-system, sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: 1px 2px 4px rgba(0,0,0,0.25), inset -2px -3px 4px rgba(0,0,0,0.15), inset 2px 3px 4px rgba(255,255,255,0.5);
+    animation: drift var(--dur) ease-in-out infinite;
+    animation-delay: var(--delay);
+  }
+
+  @keyframes drift {
+    0%   { transform: translate(0, 0); }
+    25%  { transform: translate(var(--dx1), var(--dy1)); }
+    50%  { transform: translate(var(--dx2), var(--dy2)); }
+    75%  { transform: translate(var(--dx3), var(--dy3)); }
+    100% { transform: translate(0, 0); }
+  }
+
+  .mini.hidden { display: none; }
+
+  .flying {
+    position: fixed;
+    z-index: 50;
+    border-radius: 9999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "SF Pro Display", system-ui, -apple-system, sans-serif;
+    font-weight: 600;
+    box-shadow: rgba(0, 0, 0, 0.3) 3px 6px 16px 0;
+    transition: left 0.7s cubic-bezier(.3,.7,.4,1), top 0.7s cubic-bezier(.3,.7,.4,1),
+                width 0.7s ease, height 0.7s ease, font-size 0.7s ease;
+  }
+
+  .slots {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 36px;
+    margin-bottom: 40px;
+    flex-wrap: wrap;
+  }
+
+  .slot {
+    width: 56px;
+    height: 56px;
+    border-radius: 9999px;
+    border: 2px dashed var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "SF Pro Display", system-ui, -apple-system, sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    color: transparent;
+    transition: border-color 0.2s;
+  }
+
+  .slot.bonus { border-color: var(--primary); border-style: dashed; }
+
+  .slot.filled {
+    border-style: solid;
+    border-color: transparent;
+    color: #fff;
+    animation: pop 0.35s ease-out;
+  }
+
+  @keyframes pop {
+    0% { transform: scale(0.4); opacity: 0.3; }
+    70% { transform: scale(1.12); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .plus-sign {
+    font-family: "SF Pro Display", system-ui, -apple-system, sans-serif;
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink-muted-48);
+  }
+
+  button {
+    font-family: "SF Pro Text", system-ui, -apple-system, sans-serif;
+    font-size: 17px;
+    font-weight: 400;
+    letter-spacing: -0.374px;
+    border: none;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--on-primary);
+    padding: 11px 22px;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+
+  button:active { transform: scale(0.95); }
+
+  button:focus-visible {
+    outline: 2px solid var(--primary-focus);
+    outline-offset: 2px;
+  }
+
+  button:disabled {
+    background: var(--ink-muted-48);
+    cursor: default;
+  }
+
+  .confetti {
+    position: fixed;
+    top: -10px;
+    width: 8px;
+    height: 14px;
+    z-index: 60;
+    animation: fall linear forwards;
+  }
+
+  @keyframes fall {
+    to { transform: translateY(110vh) rotate(540deg); opacity: 0.9; }
+  }
+</style>
+</head>
+<body>
+  <div class="tile">
+    <h1>로또 번호 추첨기</h1>
+    <div class="sub">추첨기를 돌려 6개 번호와 보너스 번호를 뽑아보세요</div>
+
+    <div class="arena">
+      <div class="drum" id="drum"></div>
+    </div>
+
+    <div class="slots" id="slots"></div>
+
+    <button id="drawBtn">추첨 시작</button>
+  </div>
+
+<script>
+const COLORS = [
+  { max: 10, bg: 'var(--b1)', ink: 'var(--b1-ink)' },
+  { max: 20, bg: 'var(--b2)', ink: 'var(--b2-ink)' },
+  { max: 30, bg: 'var(--b3)', ink: 'var(--b3-ink)' },
+  { max: 40, bg: 'var(--b4)', ink: 'var(--b4-ink)' },
+  { max: 45, bg: 'var(--b5)', ink: 'var(--b5-ink)' },
+];
+function colorFor(n) {
+  return COLORS.find(c => n <= c.max);
+}
+
+const drum = document.getElementById('drum');
+const slotsEl = document.getElementById('slots');
+const btn = document.getElementById('drawBtn');
+
+const DRUM_SIZE = 320;
+const BALL_SIZE = 34;
+const RADIUS = DRUM_SIZE / 2 - BALL_SIZE / 2 - 6;
+
+function rand(min, max) { return Math.random() * (max - min) + min; }
+
+function buildDrum() {
+  drum.innerHTML = '';
+  for (let n = 1; n <= 45; n++) {
+    const angle = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * RADIUS;
+    const cx = DRUM_SIZE / 2 + r * Math.cos(angle) - BALL_SIZE / 2;
+    const cy = DRUM_SIZE / 2 + r * Math.sin(angle) - BALL_SIZE / 2;
+    const c = colorFor(n);
+
+    const ball = document.createElement('div');
+    ball.className = 'mini';
+    ball.dataset.n = n;
+    ball.textContent = n;
+    ball.style.left = cx + 'px';
+    ball.style.top = cy + 'px';
+    ball.style.background = c.bg;
+    ball.style.color = c.ink;
+    ball.style.setProperty('--dur', rand(2.5, 4.5).toFixed(2) + 's');
+    ball.style.setProperty('--delay', (-rand(0, 4)).toFixed(2) + 's');
+    ball.style.setProperty('--dx1', rand(-10, 10).toFixed(1) + 'px');
+    ball.style.setProperty('--dy1', rand(-10, 10).toFixed(1) + 'px');
+    ball.style.setProperty('--dx2', rand(-10, 10).toFixed(1) + 'px');
+    ball.style.setProperty('--dy2', rand(-10, 10).toFixed(1) + 'px');
+    ball.style.setProperty('--dx3', rand(-10, 10).toFixed(1) + 'px');
+    ball.style.setProperty('--dy3', rand(-10, 10).toFixed(1) + 'px');
+    drum.appendChild(ball);
+  }
+}
+
+function buildSlots() {
+  slotsEl.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const s = document.createElement('div');
+    s.className = 'slot';
+    slotsEl.appendChild(s);
+  }
+  const plus = document.createElement('div');
+  plus.className = 'plus-sign';
+  plus.textContent = '+';
+  slotsEl.appendChild(plus);
+  const bonus = document.createElement('div');
+  bonus.className = 'slot bonus';
+  slotsEl.appendChild(bonus);
+}
+
+let audioCtx;
+function beep(freq) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.3);
+  } catch (e) {}
+}
+
+function drawNumbers() {
+  const nums = new Set();
+  while (nums.size < 7) nums.add(Math.floor(Math.random() * 45) + 1);
+  const all = [...nums];
+  const bonus = all.pop();
+  return { main: all.sort((a, b) => a - b), bonus };
+}
+
+function launchBall(n, slot, isBonus) {
+  return new Promise(resolve => {
+    const source = drum.querySelector(`.mini[data-n="${n}"]`);
+    const startRect = source.getBoundingClientRect();
+    const c = colorFor(n);
+
+    source.classList.add('hidden');
+
+    const fly = document.createElement('div');
+    fly.className = 'flying';
+    fly.textContent = n;
+    fly.style.left = startRect.left + 'px';
+    fly.style.top = startRect.top + 'px';
+    fly.style.width = startRect.width + 'px';
+    fly.style.height = startRect.height + 'px';
+    fly.style.fontSize = '12px';
+    fly.style.background = isBonus ? '#ffffff' : c.bg;
+    fly.style.color = isBonus ? 'var(--primary)' : c.ink;
+    if (isBonus) fly.style.border = '2px solid var(--primary)';
+    document.body.appendChild(fly);
+
+    requestAnimationFrame(() => {
+      const targetRect = slot.getBoundingClientRect();
+      fly.style.left = targetRect.left + 'px';
+      fly.style.top = targetRect.top + 'px';
+      fly.style.width = targetRect.width + 'px';
+      fly.style.height = targetRect.height + 'px';
+      fly.style.fontSize = '20px';
+    });
+
+    setTimeout(() => {
+      fly.remove();
+      slot.textContent = n;
+      slot.style.background = isBonus ? '#ffffff' : c.bg;
+      slot.style.color = isBonus ? 'var(--primary)' : c.ink;
+      if (isBonus) slot.style.border = '2px solid var(--primary)';
+      slot.classList.add('filled');
+      beep(isBonus ? 660 : 520);
+      resolve();
+    }, 720);
+  });
+}
+
+function confettiBurst() {
+  const colors = ['#0066cc', '#fbc400', '#69c8f2', '#ff7272', '#b0d840'];
+  for (let i = 0; i < 60; i++) {
+    const p = document.createElement('div');
+    p.className = 'confetti';
+    p.style.left = rand(0, window.innerWidth) + 'px';
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.animationDuration = rand(2, 3.5) + 's';
+    p.style.animationDelay = rand(0, 0.5) + 's';
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 4500);
+  }
+}
+
+async function runDraw() {
+  btn.disabled = true;
+  btn.textContent = '추첨 중...';
+  buildSlots();
+
+  drum.classList.add('shaking');
+  await new Promise(r => setTimeout(r, 1400));
+
+  const { main, bonus } = drawNumbers();
+  const slotEls = slotsEl.querySelectorAll('.slot');
+
+  drum.classList.remove('shaking');
+
+  for (let i = 0; i < main.length; i++) {
+    drum.classList.add('shaking');
+    await launchBall(main[i], slotEls[i], false);
+    drum.classList.remove('shaking');
+    await new Promise(r => setTimeout(r, 200));
+  }
+
+  drum.classList.add('shaking');
+  await new Promise(r => setTimeout(r, 500));
+  drum.classList.remove('shaking');
+  await launchBall(bonus, slotEls[6], true);
+
+  confettiBurst();
+  btn.disabled = false;
+  btn.textContent = '다시 추첨';
+}
+
+btn.addEventListener('click', () => {
+  buildDrum();
+  runDraw();
+});
+
+buildDrum();
+buildSlots();
+</script>
+</body>
+</html>
